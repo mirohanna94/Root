@@ -192,13 +192,13 @@ nav button[aria-current="true"]{background:var(--fg);color:var(--bg);text-shadow
 
 <div id="auth" class="over" hidden>
   <h1 class="h">&gt; Root</h1>
-  <p class="sub" id="auth-lead">Sign in to load your routine. A code will be sent to your email.</p>
+  <p class="sub" id="auth-lead">Sign in to load your routine. A sign-in link will be sent to your email.</p>
   <form class="form" id="auth-email-form">
     <input id="auth-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com" aria-label="Email" required>
-    <button class="btn" id="auth-send" type="submit">[ send code ]</button>
+    <button class="btn" id="auth-send" type="submit">[ send link ]</button>
   </form>
   <form class="form" id="auth-code-form" hidden>
-    <input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="code from email" aria-label="Code from email" required>
+    <input id="auth-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="paste the link here" aria-label="Link from the email" required>
     <button class="btn" id="auth-verify" type="submit">[ sign in ]</button>
     <button class="btn q" id="auth-back" type="button">[ use another email ]</button>
   </form>
@@ -840,12 +840,21 @@ async function boot(ready){
   box.hidden=true;box.onclick=null;
 }
 
-/* ---------- sign-in: a code sent by email, typed in here ---------- */
+/* ---------- sign-in: the emailed link is copied and pasted in here, so the Home Screen app itself gets signed in ---------- */
 let authEmail="";
+/* pull the one-time token out of a pasted sign-in link (a typed code works too, if the email ever carries one) */
+function readLink(v){
+  v=String(v||"").trim();
+  if(/^\d{6,10}$/.test(v))return {email:authEmail,token:v,type:"email"};
+  for(let i=0;i<3;i++){try{const d=decodeURIComponent(v);if(d===v)break;v=d}catch(e){break}}
+  const t=v.match(/[?&#]token(?:_hash)?=([^&#\s]+)/);if(!t)return null;
+  const ty=(v.match(/[?&#]type=([a-z_]+)/)||[])[1];
+  return {token_hash:t[1],type:["signup","magiclink","email","invite","recovery"].includes(ty)?ty:"email"};
+}
 const amsg=t=>{$("auth-msg").textContent=t||""};
 function showAuth(msg){
   $("boot").hidden=true;$("auth").hidden=false;$("auth-email-form").hidden=false;$("auth-code-form").hidden=true;
-  $("auth-lead").textContent="Sign in to load your routine. A code will be sent to your email.";
+  $("auth-lead").textContent="Sign in to load your routine. A sign-in link will be sent to your email.";
   amsg(msg||(sb?"":"Can't reach the sign-in service. Check your connection and reopen Root."));
   $("auth-send").disabled=!sb;
 }
@@ -857,19 +866,19 @@ $("auth-email-form").addEventListener("submit",async e=>{
     const r=await sb.auth.signInWithOtp({email:authEmail,options:{shouldCreateUser:true}});
     if(r.error)throw r.error;
     $("auth-email-form").hidden=true;$("auth-code-form").hidden=false;$("auth-code").value="";$("auth-code").focus();
-    $("auth-lead").textContent="Code sent to "+authEmail+". Type it here.";amsg("");
-  }catch(err){amsg(err&&err.status===429?"Too many tries. Wait a minute, then send again.":"Couldn't send the code. Check the address and try again.")}
+    $("auth-lead").textContent="Email sent to "+authEmail+". Do not open the link in it. Hold your finger on the link, choose Copy Link, then paste it here.";amsg("");
+  }catch(err){amsg(err&&err.status===429?"Too many tries. Wait a minute, then send again.":"Couldn't send the email. Check the address and try again.")}
   $("auth-send").disabled=false;
 });
 $("auth-code-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!sb)return;
-  const token=$("auth-code").value.replace(/\D/g,"");if(token.length<6)return amsg("Enter the full code from the email.");
+  const cred=readLink($("auth-code").value);if(!cred)return amsg("That doesn't look like the link from the email. Copy the whole link and paste it again.");
   $("auth-verify").disabled=true;amsg("Checking…");
   try{
-    const r=await sb.auth.verifyOtp({email:authEmail,token,type:"email"});
+    const r=await sb.auth.verifyOtp(cred);
     if(r.error||!r.data.session)throw r.error||new Error("no session");
     amsg("");$("auth").hidden=true;enter(r.data.session);
-  }catch(err){amsg("That code didn't work. It may have expired; send a new one.")}
+  }catch(err){amsg("That link didn't work. It may have expired or already been opened; send a new one.")}
   $("auth-verify").disabled=false;
 });
 $("auth-back").addEventListener("click",()=>showAuth());
