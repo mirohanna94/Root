@@ -122,6 +122,7 @@ nav button[aria-current="true"]{background:var(--fg);color:var(--bg);text-shadow
 #auth .form{flex-direction:column;align-items:stretch}
 #auth .form input{flex:none;font-size:24px}
 #auth-msg{min-height:2.4em;color:var(--dim);text-transform:uppercase}
+#hand{z-index:8;justify-content:center}
 #boot{z-index:8;font-size:22px;text-transform:uppercase;gap:2px;justify-content:flex-start}
 #boot div{white-space:pre-wrap;min-height:1.15em}
 #boot .big{font-size:26px}
@@ -197,15 +198,19 @@ nav button[aria-current="true"]{background:var(--fg);color:var(--bg);text-shadow
     <input id="auth-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="you@example.com" aria-label="Email" required>
     <button class="btn" id="auth-send" type="submit">[ send link ]</button>
   </form>
-  <form class="form" id="auth-code-form" hidden>
-    <input id="auth-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="paste the link here" aria-label="Link from the email" required>
-    <button class="btn" id="auth-verify" type="submit">[ sign in ]</button>
-    <button class="btn q" id="auth-back" type="button">[ use another email ]</button>
-  </form>
+  <div class="form" id="auth-wait" hidden>
+    <button class="btn q" id="auth-back" type="button">[ start over ]</button>
+  </div>
   <p id="auth-msg"></p>
 </div>
 
 <div id="boot" class="over" hidden aria-live="polite"></div>
+
+<div id="hand" class="over" hidden>
+  <h1 class="h">&gt; Root</h1>
+  <p class="sub" id="hand-msg" style="font-size:22px;color:var(--fg)"></p>
+  <div><button class="btn" id="hand-go" type="button" hidden>[ finish sign-in ]</button></div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -480,7 +485,7 @@ try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.habits)state=Object.ass
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}};
 
 let sb=null;
-try{if(self.supabase&&supabase.createClient)sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){sb=null}
+try{if(self.supabase&&supabase.createClient)sb=supabase.createClient(SB_URL,SB_KEY,{auth:{detectSessionInUrl:false}})}catch(e){sb=null}
 let uid=null,loaded=false,canTick=false,lastLoad=0,tab="morning",tiles=[],calM=null,calPick=null,armed=null,pickIcon="star",shownDay=null;
 const frameOf={};
 let jDay=null,jReady=false,jTimer=null,jLoadedFor=null;
@@ -840,48 +845,85 @@ async function boot(ready){
   box.hidden=true;box.onclick=null;
 }
 
-/* ---------- sign-in: the emailed link is copied and pasted in here, so the Home Screen app itself gets signed in ---------- */
-let authEmail="";
-/* pull the one-time token out of a pasted sign-in link (a typed code works too, if the email ever carries one) */
-function readLink(v){
-  v=String(v||"").trim();
-  if(/^\d{6,10}$/.test(v))return {email:authEmail,token:v,type:"email"};
-  for(let i=0;i<3;i++){try{const d=decodeURIComponent(v);if(d===v)break;v=d}catch(e){break}}
-  const t=v.match(/[?&#]token(?:_hash)?=([^&#\s]+)/);if(!t)return null;
-  const ty=(v.match(/[?&#]type=([a-z_]+)/)||[])[1];
-  return {token_hash:t[1],type:["signup","magiclink","email","invite","recovery"].includes(ty)?ty:"email"};
-}
+/* ---------- sign-in by email link ----------
+   The app that asks for the link waits. Whichever browser opens the link (on an iPhone that is Safari,
+   not the Home Screen app) hands the fresh sign-in back through the project, keyed by a one-time
+   secret that only the asking app and that one email carry. */
+const HKEY="root.handoff";
+const HAND=new URLSearchParams(location.search).get("handoff");
+const pending=()=>{try{const p=JSON.parse(localStorage.getItem(HKEY));if(p&&p.id&&Date.now()-p.at<15*60e3)return p}catch(e){}return null};
 const amsg=t=>{$("auth-msg").textContent=t||""};
+let pollTimer=null,polling=false;
+const stopPoll=()=>{clearInterval(pollTimer);pollTimer=null};
 function showAuth(msg){
-  $("boot").hidden=true;$("auth").hidden=false;$("auth-email-form").hidden=false;$("auth-code-form").hidden=true;
+  stopPoll();try{localStorage.removeItem(HKEY)}catch(e){}
+  $("boot").hidden=true;$("auth").hidden=false;$("auth-email-form").hidden=false;$("auth-wait").hidden=true;
   $("auth-lead").textContent="Sign in to load your routine. A sign-in link will be sent to your email.";
   amsg(msg||(sb?"":"Can't reach the sign-in service. Check your connection and reopen Root."));
   $("auth-send").disabled=!sb;
 }
+function showWait(p){
+  $("boot").hidden=true;$("auth").hidden=false;$("auth-email-form").hidden=true;$("auth-wait").hidden=false;
+  $("auth-lead").textContent="Email sent to "+p.email+". Tap the link in it, then come back here. Root signs in by itself.";
+  amsg("Waiting for the link…");
+  stopPoll();pollTimer=setInterval(poll,3000);poll();
+}
+async function poll(){
+  if(uid||!sb)return stopPoll();
+  const p=pending();
+  if(!p){if(pollTimer)showAuth("That link has timed out. Send a new one.");return}
+  if(polling||document.hidden)return;
+  polling=true;
+  try{
+    const r=await sb.rpc("claim_handoff",{p_id:p.id});
+    if(!r.error&&r.data){
+      stopPoll();try{localStorage.removeItem(HKEY)}catch(e){}
+      amsg("Signing in…");
+      const s2=await sb.auth.refreshSession({refresh_token:r.data});
+      if(s2.error||!s2.data.session)showAuth("Sign-in didn't complete. Send a new link.");
+      else{amsg("");enter(s2.data.session)}
+    }
+  }catch(e){}
+  polling=false;
+}
 $("auth-email-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!sb)return;
-  authEmail=$("auth-email").value.trim();if(!authEmail)return;
+  const email=$("auth-email").value.trim();if(!email)return;
   $("auth-send").disabled=true;amsg("Sending…");
   try{
-    const r=await sb.auth.signInWithOtp({email:authEmail,options:{shouldCreateUser:true}});
+    const id=uuid();
+    const r=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname+"?handoff="+id}});
     if(r.error)throw r.error;
-    $("auth-email-form").hidden=true;$("auth-code-form").hidden=false;$("auth-code").value="";$("auth-code").focus();
-    $("auth-lead").textContent="Email sent to "+authEmail+". Do not open the link in it. Hold your finger on the link, choose Copy Link, then paste it here.";amsg("");
-  }catch(err){amsg(err&&err.status===429?"Too many tries. Wait a minute, then send again.":"Couldn't send the email. Check the address and try again.")}
+    const p={id,email,at:Date.now()};
+    try{localStorage.setItem(HKEY,JSON.stringify(p))}catch(e){}
+    showWait(p);
+  }catch(err){amsg(err&&err.status===429?"Too many sign-in emails for now. The limit is about two an hour, so try again later.":"Couldn't send the email. Check the address and try again.")}
   $("auth-send").disabled=false;
 });
-$("auth-code-form").addEventListener("submit",async e=>{
-  e.preventDefault();if(!sb)return;
-  const cred=readLink($("auth-code").value);if(!cred)return amsg("That doesn't look like the link from the email. Copy the whole link and paste it again.");
-  $("auth-verify").disabled=true;amsg("Checking…");
-  try{
-    const r=await sb.auth.verifyOtp(cred);
-    if(r.error||!r.data.session)throw r.error||new Error("no session");
-    amsg("");$("auth").hidden=true;enter(r.data.session);
-  }catch(err){amsg("That link didn't work. It may have expired or already been opened; send a new one.")}
-  $("auth-verify").disabled=false;
-});
 $("auth-back").addEventListener("click",()=>showAuth());
+/* the page the emailed link lands on */
+function handoffPage(){
+  $("hand").hidden=false;
+  const say=t=>{$("hand-msg").textContent=t},btn=$("hand-go");
+  const h=new URLSearchParams(location.hash.replace(/^#/,""));
+  const at=h.get("access_token"),rt=h.get("refresh_token");
+  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  if(!at||!rt||!/^[0-9a-f-]{36}$/i.test(HAND))return say("This link has expired or was already used. Go back to Root and send a new one.");
+  say("Finish signing in to Root? Only continue if you asked for this link yourself a moment ago.");
+  btn.hidden=false;
+  btn.onclick=async()=>{
+    btn.disabled=true;say("Signing in…");
+    try{
+      const r=await fetch(SB_URL+"/rest/v1/rpc/put_handoff",{method:"POST",
+        headers:{apikey:SB_KEY,Authorization:"Bearer "+at,"Content-Type":"application/json"},body:JSON.stringify({p_id:HAND,p_refresh:rt})});
+      if(!r.ok)throw new Error("refused");
+      btn.hidden=true;
+      const p=pending();
+      if(p&&p.id===HAND){location.replace(location.pathname);return}   /* asked for from this same browser */
+      say("Signed in. Go back to Root on your Home Screen; it will be ready. You can close this page.");
+    }catch(e){btn.disabled=false;say("Couldn't finish. Check your connection and tap again.")}
+  };
+}
 
 /* ---------- start ---------- */
 async function enter(session){
@@ -894,6 +936,7 @@ async function enter(session){
   renderAll();
 }
 async function start(){
+  if(HAND)return handoffPage();
   const hr=new Date().getHours();
   tab=hr>=18||hr<4?"night":"morning";
   renderAll();
@@ -905,12 +948,14 @@ async function start(){
     canTick=true;renderAll();await boot(Promise.resolve(false));
     note("Offline. Showing this phone's copy; changes are saved when it connects.");renderAll();return;
   }
-  showAuth();
+  const p=pending();
+  if(p&&sb)showWait(p);else showAuth();
 }
 /* keep the screen honest when the phone comes back to it: new day at 4 am, fresh data after a while */
 setInterval(()=>{if(canTick&&shownDay&&shownDay!==todayKey())renderAll()},60000);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){jSave();return}
+  if(!uid&&pollTimer)poll();
   if(!canTick)return;
   if(shownDay!==todayKey())renderAll();
   if(uid&&Date.now()-lastLoad>5*60e3)load();else flush();

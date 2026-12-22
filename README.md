@@ -11,4 +11,4 @@ monochrome terminal (green or amber) and runs as a Home Screen app.
 - The day rolls over at 4 am
 
 Hosted on GitHub Pages. Data is saved in Supabase, private to each signed-in account;
-sign-in is a code sent by email. `supabase/schema.sql` holds the table definitions.
+sign-in is a link sent by email. `supabase/schema.sql` holds the table definitions.
