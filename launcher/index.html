@@ -40,6 +40,7 @@ header{padding:10px 16px 6px;text-transform:uppercase}
 #name span{display:inline-block;width:.62em;text-align:center}
 #name span.off{color:var(--dim);text-shadow:none}
 .hbtn{font-size:18px;padding:6px 0 6px 10px}
+#acro{font-size:18px;color:var(--dim);white-space:nowrap;overflow:hidden;min-height:1.15em;margin-top:2px}
 #sub{font-size:19px;color:var(--dim);display:flex;justify-content:space-between;gap:10px}
 #menu{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 2px}
 .btn{font-size:18px;border:2px solid var(--dim);border-radius:4px;padding:5px 10px;color:var(--dim)}
@@ -62,6 +63,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:si
 
 <header>
   <div class="top"><h1 id="name" aria-label="Miro">MIRO</h1><button class="hbtn" id="menu-open" type="button" aria-expanded="false">[menu]</button></div>
+  <div id="acro" aria-live="off">&nbsp;</div>
   <div id="sub"><span>&gt; Launcher</span><span id="count"></span></div>
   <div id="menu" hidden>
     <button class="btn" id="crt" type="button">[amber]</button>
@@ -209,7 +211,17 @@ $("share-all").addEventListener("click",()=>share("Miro: Launcher",HERE.href));
 (function(){
   const h=$("name"),word="MIRO",junk="#%&$@/\\|<>=+*01";
   const reduced=matchMedia("(prefers-reduced-motion:reduce)").matches||new URLSearchParams(location.search).has("still");
-  if(reduced)return;
+  /* what MIRO stands for changes every few seconds */
+  const ACRO=["Main Index of Running Operations","Miscellaneous Ideas, Roughly Organized","Modular Interface for Recreational Output"];
+  const line=$("acro");let ai=0,swap=null;
+  function showAcro(){
+    const to=ACRO[ai%ACRO.length];ai++;
+    if(reduced){line.textContent=to;return}
+    let n=0;clearInterval(swap);
+    swap=setInterval(()=>{n+=3;line.textContent=to.slice(0,n)+(n<to.length?junk[Math.floor(Math.random()*junk.length)]:"");if(n>=to.length){line.textContent=to;clearInterval(swap)}},45);
+  }
+  const startAcro=()=>{showAcro();setInterval(showAcro,6000)};
+  if(reduced){startAcro();return}
   h.textContent="";
   const spans=[...word].map(()=>{const s=el("span","off","_");s.setAttribute("aria-hidden","true");h.append(s);return s});
   const lockAt=[1900,3600,5300,7000],t0=performance.now();
@@ -226,7 +238,7 @@ $("share-all").addEventListener("click",()=>share("Miro: Launcher",HERE.href));
       else if(r<.6+.2*near){s.textContent=junk[Math.floor(Math.random()*junk.length)];s.className="off";s.style.opacity=.9}
       else{s.textContent="_";s.className="off";s.style.opacity=.35}
     });
-    if(!open)clearInterval(iv);
+    if(!open){clearInterval(iv);startAcro()}
   },130);
 })();
 </script>
