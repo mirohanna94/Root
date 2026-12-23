@@ -258,7 +258,14 @@ function humStop(){
   try{h.out.gain.cancelScheduledValues(AC.currentTime);h.out.gain.setValueAtTime(h.out.gain.value,AC.currentTime);h.out.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+.25)}catch(e){}
   setTimeout(()=>h.nodes.forEach(x=>{try{x.stop()}catch(e){}}),320);
 }
-addEventListener("pointerdown",()=>{ac();humStart()},{once:true,passive:true});
+/* iPhones only unlock sound on a finished touch or a click, not on the first contact of a finger,
+   so listen for those, anywhere on the page, until the hum is running */
+function wake(){
+  if(!soundOn)return;
+  ac();humStart();
+  if(AC&&AC.state==="running"&&hum)["touchend","click","keydown"].forEach(ev=>document.removeEventListener(ev,wake,true));
+}
+["touchend","click","keydown"].forEach(ev=>document.addEventListener(ev,wake,true));
 document.addEventListener("visibilitychange",()=>{if(!AC)return;if(document.hidden)AC.suspend();else if(soundOn)AC.resume()});
 
 /* share one link: the phone's share sheet where there is one, otherwise copy it */
