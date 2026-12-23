@@ -28,7 +28,21 @@ body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:20px
   text-shadow:0 0 6px color-mix(in srgb,var(--fg) 55%,transparent);-webkit-text-size-adjust:100%;
   padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 body::before{content:"";position:fixed;inset:0;z-index:9;pointer-events:none;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);animation:flick 5s steps(1) infinite}
+@keyframes flick{0%,100%{opacity:1}47%{opacity:.86}49%{opacity:1}82%{opacity:.92}84%{opacity:1}}
+/* a faint grid on the glass, and one glowing line that keeps descending behind everything */
+body{background-image:linear-gradient(color-mix(in srgb,var(--fg) 5%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--fg) 5%,transparent) 1px,transparent 1px);background-size:26px 26px}
+body::after{content:"";position:fixed;left:0;right:0;top:0;height:22vh;z-index:0;pointer-events:none;transform:translateY(-100%);
+  background:linear-gradient(to bottom,transparent 0,color-mix(in srgb,var(--fg) 7%,transparent) 55%,color-mix(in srgb,var(--fg) 24%,transparent) 97%,color-mix(in srgb,var(--fg) 85%,#fff) 99.2%,transparent 100%);
+  animation:descend 2.6s linear infinite}
+@keyframes descend{from{transform:translateY(-100%)}to{transform:translateY(560%)}}
+header,main,footer{position:relative;z-index:1}
+#sub span:first-child::after{content:"_";animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+footer{display:flex;justify-content:space-between;gap:10px;padding:5px 16px 7px;font-size:17px;color:var(--dim);text-transform:uppercase;border-top:2px solid var(--dim)}
+.tile{animation:power .5s steps(5) both}
+@keyframes power{0%{opacity:0;transform:scaleY(.04)}40%{opacity:1;transform:scaleY(.04)}70%{opacity:.5;transform:none}85%{opacity:1}92%{opacity:.6}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}body::after{display:none}}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-shadow:inherit;text-transform:uppercase;-webkit-tap-highlight-color:transparent}
 a{color:inherit;-webkit-tap-highlight-color:transparent}
 button:focus-visible,a:focus-visible{outline:2px dashed var(--fg);outline-offset:2px}
@@ -64,6 +78,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:si
 @keyframes line{from{top:0}to{top:calc(100% + 8px)}}
 @media (prefers-reduced-motion:reduce){.tile.run .go::before,.tile.run .go::after{animation:none;opacity:0}}
 .tile .go:active{background:color-mix(in srgb,var(--fg) 22%,transparent)}
+.tile:active{transform:scale(.97)}
 .tile svg{flex:1;min-height:0;width:100%;padding:10px 12px 6px;filter:drop-shadow(0 0 5px var(--fg));position:relative;z-index:1}
 .tile .lab{display:flex;align-items:stretch;background:var(--fg);color:var(--bg);text-shadow:none;font-size:19px;line-height:1.05}
 .tile .lab a{flex:1;min-width:0;padding:4px 4px 5px 8px;text-decoration:none;text-transform:uppercase;overflow-wrap:anywhere}
@@ -79,12 +94,15 @@ main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:si
   <div id="sub"><span>&gt; Launcher</span><span id="count"></span></div>
   <div id="menu" hidden>
     <button class="btn" id="crt" type="button">[amber]</button>
+    <button class="btn" id="snd" type="button">[sound: on]</button>
     <button class="btn" id="share-all" type="button">[ share this launcher ]</button>
   </div>
   <div id="note" aria-live="polite"></div>
 </header>
 
 <main><div id="grid"></div></main>
+
+<footer><span id="stat">Sys OK</span><span id="clock"></span></footer>
 
 <script>
 /* ---------- pixel icons: 16 x 12 bitmaps ---------- */
@@ -194,6 +212,32 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 let noteTimer=null;
 const note=t=>{$("note").textContent=t||"";clearTimeout(noteTimer);if(t)noteTimer=setTimeout(()=>{$("note").textContent=""},3500)};
 
+/* ---------- sound: small synthesized terminal noises, made here, no files. Phones only allow sound
+   after the first touch, and an iPhone's silent switch mutes it. ---------- */
+let AC=null,soundOn=true;
+try{soundOn=localStorage.getItem("miro.sound")!=="off"}catch(e){}
+function ac(){
+  if(!soundOn)return null;
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume()}catch(e){AC=null}
+  return AC;
+}
+function tone(type,f0,f1,dur,vol,delay){
+  const a=ac();if(!a)return;
+  const t=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain(),lp=a.createBiquadFilter();
+  o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  lp.type="lowpass";lp.frequency.value=2600;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(lp);lp.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+0.03);
+}
+const SFX={
+  key:()=>tone("square",1150,1150,.045,.05),                                   /* any small button */
+  launch:()=>{tone("sawtooth",140,900,.58,.07);tone("square",70,70,.5,.04);    /* the line running down a tile */
+              tone("square",1320,1320,.07,.07,.56);tone("square",1760,1760,.09,.07,.63)},
+  lock:()=>tone("square",520,520,.06,.05),                                     /* a letter of the name settling */
+  on:()=>{tone("square",660,660,.06,.05);tone("square",990,990,.09,.05,.07)}
+};
+addEventListener("pointerdown",()=>{ac()},{once:true,passive:true});
+
 /* share one link: the phone's share sheet where there is one, otherwise copy it */
 async function share(title,url){
   if(navigator.share){try{await navigator.share({title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
@@ -206,15 +250,16 @@ PROJECTS.forEach(p=>{
   const go=el("a","go");go.href=p.url;go.setAttribute("aria-label","Open "+p.name);go.append(iconSvg(p.icon));
   const lab=el("div","lab"),nm=el("a","",p.name);nm.href=p.url;nm.tabIndex=-1;nm.setAttribute("aria-hidden","true");
   const sh=el("button","","[share]");sh.type="button";sh.setAttribute("aria-label","Share "+p.name);
-  sh.addEventListener("click",()=>share(p.name,p.url));
+  sh.addEventListener("click",()=>{SFX.key();share(p.name,p.url)});
   [go,nm].forEach(a=>a.addEventListener("click",e=>{
     if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return;      /* new-tab clicks behave normally */
     e.preventDefault();
     if(still){location.href=p.url;return}
     if(t.classList.contains("run"))return;
-    t.classList.add("run");
+    t.classList.add("run");SFX.launch();$("stat").textContent="Loading "+p.name+"…";
     setTimeout(()=>{location.href=p.url},640);
   }));
+  t.style.animationDelay=(grid.children.length*90)+"ms";
   lab.append(nm,sh);t.append(go,lab);grid.append(t);
 });
 $("count").textContent=PROJECTS.length+" programs";
@@ -224,13 +269,18 @@ function setCrt(c){document.documentElement.dataset.crt=c;$("crt").textContent="
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c==="green"?"#031207":"#130b02";
   try{localStorage.setItem("root.crt",c)}catch(e){}}
 try{setCrt(localStorage.getItem("root.crt")==="amber"?"amber":"green")}catch(e){setCrt("green")}
-$("crt").addEventListener("click",()=>setCrt(document.documentElement.dataset.crt==="green"?"amber":"green"));
-$("menu-open").addEventListener("click",()=>{const m=$("menu");m.hidden=!m.hidden;$("menu-open").setAttribute("aria-expanded",!m.hidden)});
+$("crt").addEventListener("click",()=>{SFX.key();setCrt(document.documentElement.dataset.crt==="green"?"amber":"green")});
+$("menu-open").addEventListener("click",()=>{SFX.key();const m=$("menu");m.hidden=!m.hidden;$("menu-open").setAttribute("aria-expanded",!m.hidden)});
 /* coming back to this page: clear any finished sweep */
-addEventListener("pageshow",()=>document.querySelectorAll(".tile.run").forEach(x=>x.classList.remove("run")));
+addEventListener("pageshow",()=>{document.querySelectorAll(".tile.run").forEach(x=>x.classList.remove("run"));$("stat").textContent="Sys OK"});
+/* status line: a running clock */
+const tick=()=>{$("clock").textContent=new Date().toLocaleTimeString("en-CA",{hour12:false})};tick();setInterval(tick,1000);
+function setSound(on){soundOn=on;$("snd").textContent="[sound: "+(on?"on":"off")+"]";try{localStorage.setItem("miro.sound",on?"on":"off")}catch(e){}}
+setSound(soundOn);
+$("snd").addEventListener("click",()=>{setSound(!soundOn);if(soundOn)SFX.on()});
 /* refresh: fetch the newest copy of this page past any saved one, then reload */
 $("refresh").addEventListener("click",async()=>{
-  note("Checking for a newer version…");
+  SFX.key();note("Checking for a newer version…");
   try{await fetch(location.href.split("#")[0],{cache:"reload"})}catch(e){}
   location.reload();
 });
@@ -257,7 +307,7 @@ $("share-all").addEventListener("click",()=>share("Miro: Launcher",HERE.href));
   const iv=setInterval(()=>{
     const t=performance.now()-t0;let open=0;
     spans.forEach((s,i)=>{
-      if(t>=lockAt[i]){s.textContent=word[i];s.className="";s.style.opacity="";return}
+      if(t>=lockAt[i]){if(s.className!=="on"&&AC&&AC.state==="running")SFX.lock();s.textContent=word[i];s.className="on";s.style.opacity="";return}
       open++;
       const from=i?lockAt[i-1]-900:0;
       if(t<from){s.textContent="_";s.className="off";s.style.opacity="";return}
