@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en" data-crt="green">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Miro: Launcher</title>
+<meta name="description" content="Root, Crate, Pharmacy Update, Chill Pill, Barhop and Curmudgeon, all in one place.">
+<meta name="theme-color" content="#031207">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Miro: Launcher">
+<meta property="og:description" content="Root, Crate, Pharmacy Update, Chill Pill, Barhop and Curmudgeon, all in one place.">
+<meta property="og:url" content="https://mirohanna94.github.io/Root/launcher/">
+<meta property="og:image" content="https://mirohanna94.github.io/Root/launcher/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+/* Same world as Root: a monochrome CRT terminal, green or amber. Six still tiles, two across, three down. */
+@font-face{font-family:"VT323";src:url("vt323.woff2") format("woff2");font-display:swap}
+:root{color-scheme:dark;--fg:#4dff88;--dim:#23a352;--bg:#031207;
+  --tint:color-mix(in srgb,var(--fg) 13%,transparent);--mono:"VT323",ui-monospace,Menlo,Consolas,monospace}
+:root[data-crt="amber"]{--fg:#ffb83d;--dim:#a8741d;--bg:#130b02}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:20px;line-height:1.15;display:flex;flex-direction:column;overflow:hidden;
+  text-shadow:0 0 6px color-mix(in srgb,var(--fg) 55%,transparent);-webkit-text-size-adjust:100%;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body::before{content:"";position:fixed;inset:0;z-index:9;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-shadow:inherit;text-transform:uppercase;-webkit-tap-highlight-color:transparent}
+a{color:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible{outline:2px dashed var(--fg);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{padding:10px 16px 6px;text-transform:uppercase}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#name{font-size:58px;line-height:.9;letter-spacing:.12em;font-weight:400;white-space:pre}
+#name span{display:inline-block;width:.62em;text-align:center}
+#name span.off{color:var(--dim);text-shadow:none}
+.hbtn{font-size:18px;padding:6px 0 6px 10px}
+#sub{font-size:19px;color:var(--dim);display:flex;justify-content:space-between;gap:10px}
+#menu{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 2px}
+.btn{font-size:18px;border:2px solid var(--dim);border-radius:4px;padding:5px 10px;color:var(--dim)}
+#note{font-size:17px;color:var(--dim);min-height:1em}
+
+main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:size}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{height:calc((100cqh - 20px)/3);min-height:138px;border:2px solid var(--fg);border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  background:var(--tint);box-shadow:0 0 14px -6px var(--fg),inset 0 0 22px -12px var(--fg)}
+.tile .go{flex:1;min-height:0;display:flex;text-decoration:none}
+.tile .go:active{background:color-mix(in srgb,var(--fg) 22%,transparent)}
+.tile svg{flex:1;min-height:0;width:100%;padding:10px 12px 6px;filter:drop-shadow(0 0 5px var(--fg))}
+.tile .lab{display:flex;align-items:stretch;background:var(--fg);color:var(--bg);text-shadow:none;font-size:19px;line-height:1.05}
+.tile .lab a{flex:1;min-width:0;padding:4px 4px 5px 8px;text-decoration:none;text-transform:uppercase;overflow-wrap:anywhere}
+.tile .lab button{padding:4px 8px 5px;border-left:2px solid var(--bg);font-size:17px;white-space:nowrap}
+.tile .lab button:active{background:var(--bg);color:var(--fg)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top"><h1 id="name" aria-label="Miro">MIRO</h1><button class="hbtn" id="menu-open" type="button" aria-expanded="false">[menu]</button></div>
+  <div id="sub"><span>&gt; Launcher</span><span id="count"></span></div>
+  <div id="menu" hidden>
+    <button class="btn" id="crt" type="button">[amber]</button>
+    <button class="btn" id="share-all" type="button">[ share this launcher ]</button>
+  </div>
+  <div id="note" aria-live="polite"></div>
+</header>
+
+<main><div id="grid"></div></main>
+
+<script>
+/* ---------- pixel icons: 16 x 12 bitmaps ---------- */
+const W=16,H=12;
+const B=s=>{const r=s.trim().split("\n").map(x=>x.trim().padEnd(W,".").slice(0,W));while(r.length<H)r.push(".".repeat(W));return r.slice(0,H)};
+const ICONS={
+root:B(`
+.##############.
+.......##.......
+.......##.......
+....#..##.......
+....##.##...#...
+.....####..##...
+.......#####....
+.......##.......
+.....####.......
+....##.##.......
+...##..##.......
+.......#........`),
+crate:B(`
+....##..........
+....##.##..##...
+.##.##.##..##...
+.##.##.##..##...
+################
+#..............#
+#.############.#
+#..............#
+#.############.#
+#..............#
+################
+................`),
+mortar:B(`
+............##..
+...........##...
+..........##....
+.........##.....
+.##############.
+.##############.
+..############..
+..############..
+...##########...
+....########....
+......####......
+....########....`),
+capsule:B(`
+................
+................
+....#########...
+..#######....#..
+.########.....#.
+.########.....#.
+.########.....#.
+.########.....#.
+..#######....#..
+....#########...
+................
+................`),
+martini:B(`
+............#...
+.##############.
+..#.......##.#..
+...#......##.#..
+....########....
+.....######.....
+......####......
+.......##.......
+.......##.......
+.......##.......
+.....######.....
+....########....`),
+umbrella:B(`
+.......##.......
+.....######.....
+...##########...
+.##############.
+.#..#..##..#..#.
+.......##.......
+.......##.......
+.......##.......
+.......##.......
+.......##..#....
+.......##..#....
+........###.....`)
+};
+const NS="http://www.w3.org/2000/svg";
+function iconSvg(name){
+  const b=ICONS[name],svg=document.createElementNS(NS,"svg");
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.setAttribute("shape-rendering","crispEdges");svg.setAttribute("aria-hidden","true");svg.setAttribute("fill","currentColor");
+  b.forEach((row,y)=>{for(let x=0;x<W;x++){if(row[x]!=="#")continue;let e=x;while(e<W&&row[e]==="#")e++;
+    const r=document.createElementNS(NS,"rect");r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",e-x);r.setAttribute("height",1);svg.append(r);x=e}});
+  return svg;
+}
+
+/* ---------- the projects ---------- */
+const HERE=new URL(".",location.href);
+const PROJECTS=[
+  {name:"Root",icon:"root",url:new URL("../",HERE).href,blurb:"A daily routine terminal."},
+  {name:"Crate",icon:"crate",url:"https://mirohanna94.github.io/The-crate/#flow",blurb:"A record collection to flip through."},
+  {name:"Pharmacy Update",icon:"mortar",url:"https://mirohanna94.github.io/Pharmacy-Update/",blurb:"New studies and guidelines, weekly."},
+  {name:"Chill Pill",icon:"capsule",url:"https://mirohanna94.github.io/Over-the-Counter/",blurb:"A pharmacy shift game."},
+  {name:"Barhop",icon:"martini",url:"https://barhop.abed-ef.workers.dev/",blurb:"Cocktails, mapped."},
+  {name:"Curmudgeon",icon:"umbrella",url:"https://mirohanna94.github.io/Curmudgeon/",blurb:"One old man, one umbrella, too many kids."}
+];
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let noteTimer=null;
+const note=t=>{$("note").textContent=t||"";clearTimeout(noteTimer);if(t)noteTimer=setTimeout(()=>{$("note").textContent=""},3500)};
+
+/* share one link: the phone's share sheet where there is one, otherwise copy it */
+async function share(title,url){
+  if(navigator.share){try{await navigator.share({title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  try{await navigator.clipboard.writeText(url);note("Link copied: "+title)}catch(e){note(url)}
+}
+const grid=$("grid");
+PROJECTS.forEach(p=>{
+  const t=el("div","tile");
+  const go=el("a","go");go.href=p.url;go.setAttribute("aria-label","Open "+p.name);go.append(iconSvg(p.icon));
+  const lab=el("div","lab"),nm=el("a","",p.name);nm.href=p.url;nm.tabIndex=-1;nm.setAttribute("aria-hidden","true");
+  const sh=el("button","","[share]");sh.type="button";sh.setAttribute("aria-label","Share "+p.name);
+  sh.addEventListener("click",()=>share(p.name,p.url));
+  lab.append(nm,sh);t.append(go,lab);grid.append(t);
+});
+$("count").textContent=PROJECTS.length+" programs";
+
+/* ---------- menu: colour, and the link to this page itself ---------- */
+function setCrt(c){document.documentElement.dataset.crt=c;$("crt").textContent="["+(c==="green"?"amber":"green")+"]";
+  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c==="green"?"#031207":"#130b02";
+  try{localStorage.setItem("root.crt",c)}catch(e){}}
+try{setCrt(localStorage.getItem("root.crt")==="amber"?"amber":"green")}catch(e){setCrt("green")}
+$("crt").addEventListener("click",()=>setCrt(document.documentElement.dataset.crt==="green"?"amber":"green"));
+$("menu-open").addEventListener("click",()=>{const m=$("menu");m.hidden=!m.hidden;$("menu-open").setAttribute("aria-expanded",!m.hidden)});
+$("share-all").addEventListener("click",()=>share("Miro: Launcher",HERE.href));
+
+/* ---------- the name glitches in, one letter at a time, then holds ---------- */
+(function(){
+  const h=$("name"),word="MIRO",junk="#%&$@/\\|<>=+*01";
+  const reduced=matchMedia("(prefers-reduced-motion:reduce)").matches||new URLSearchParams(location.search).has("still");
+  if(reduced)return;
+  h.textContent="";
+  const spans=[...word].map(()=>{const s=el("span","off","_");s.setAttribute("aria-hidden","true");h.append(s);return s});
+  const lockAt=[1900,3600,5300,7000],t0=performance.now();
+  const iv=setInterval(()=>{
+    const t=performance.now()-t0;let open=0;
+    spans.forEach((s,i)=>{
+      if(t>=lockAt[i]){s.textContent=word[i];s.className="";s.style.opacity="";return}
+      open++;
+      const from=i?lockAt[i-1]-900:0;
+      if(t<from){s.textContent="_";s.className="off";s.style.opacity="";return}
+      /* flicker: mostly dark, sometimes junk, more and more often the real letter */
+      const near=(t-from)/(lockAt[i]-from),r=Math.random();
+      if(r<.28+.3*near){s.textContent=word[i];s.className="";s.style.opacity=.55+.45*Math.random()}
+      else if(r<.6+.2*near){s.textContent=junk[Math.floor(Math.random()*junk.length)];s.className="off";s.style.opacity=.9}
+      else{s.textContent="_";s.className="off";s.style.opacity=.35}
+    });
+    if(!open)clearInterval(iv);
+  },130);
+})();
+</script>
+</body>
+</html>
