@@ -50,9 +50,21 @@ main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:si
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tile{height:calc((100cqh - 20px)/3);min-height:138px;border:2px solid var(--fg);border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
   background:var(--tint);box-shadow:0 0 14px -6px var(--fg),inset 0 0 22px -12px var(--fg)}
-.tile .go{flex:1;min-height:0;display:flex;text-decoration:none}
+.tile .go{flex:1;min-height:0;display:flex;text-decoration:none;position:relative;overflow:hidden}
+/* on tap, one glowing line runs down behind the icon, then the project opens */
+.tile .go::before,.tile .go::after{content:"";position:absolute;left:0;right:0;top:0;opacity:0;pointer-events:none}
+.tile .go::before{height:55%;transform:translateY(-100%);
+  background:linear-gradient(to bottom,transparent 0,color-mix(in srgb,var(--fg) 14%,transparent) 40%,color-mix(in srgb,var(--fg) 62%,transparent) 100%)}
+.tile .go::after{height:5px;margin-top:-5px;background:#fff;
+  box-shadow:0 0 6px 2px var(--fg),0 0 26px 8px var(--fg),0 0 60px 16px color-mix(in srgb,var(--fg) 60%,transparent)}
+.tile.run .go::before{opacity:1;animation:trail .62s cubic-bezier(.45,.05,.55,.95) forwards}
+.tile.run .go::after{opacity:1;animation:line .62s cubic-bezier(.45,.05,.55,.95) forwards}
+.tile.run{box-shadow:0 0 26px -2px var(--fg),inset 0 0 34px -8px var(--fg)}
+@keyframes trail{from{transform:translateY(-100%)}to{transform:translateY(90%)}}
+@keyframes line{from{top:0}to{top:calc(100% + 8px)}}
+@media (prefers-reduced-motion:reduce){.tile.run .go::before,.tile.run .go::after{animation:none;opacity:0}}
 .tile .go:active{background:color-mix(in srgb,var(--fg) 22%,transparent)}
-.tile svg{flex:1;min-height:0;width:100%;padding:10px 12px 6px;filter:drop-shadow(0 0 5px var(--fg))}
+.tile svg{flex:1;min-height:0;width:100%;padding:10px 12px 6px;filter:drop-shadow(0 0 5px var(--fg));position:relative;z-index:1}
 .tile .lab{display:flex;align-items:stretch;background:var(--fg);color:var(--bg);text-shadow:none;font-size:19px;line-height:1.05}
 .tile .lab a{flex:1;min-width:0;padding:4px 4px 5px 8px;text-decoration:none;text-transform:uppercase;overflow-wrap:anywhere}
 .tile .lab button{padding:4px 8px 5px;border-left:2px solid var(--bg);font-size:17px;white-space:nowrap}
@@ -62,7 +74,7 @@ main{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;container-type:si
 <body>
 
 <header>
-  <div class="top"><h1 id="name" aria-label="Miro">MIRO</h1><button class="hbtn" id="menu-open" type="button" aria-expanded="false">[menu]</button></div>
+  <div class="top"><h1 id="name" aria-label="Miro">MIRO</h1><span><button class="hbtn" id="refresh" type="button">[refresh]</button><button class="hbtn" id="menu-open" type="button" aria-expanded="false">[menu]</button></span></div>
   <div id="acro" aria-live="off">&nbsp;</div>
   <div id="sub"><span>&gt; Launcher</span><span id="count"></span></div>
   <div id="menu" hidden>
@@ -187,6 +199,7 @@ async function share(title,url){
   if(navigator.share){try{await navigator.share({title,url});return}catch(e){if(e&&e.name==="AbortError")return}}
   try{await navigator.clipboard.writeText(url);note("Link copied: "+title)}catch(e){note(url)}
 }
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
 const grid=$("grid");
 PROJECTS.forEach(p=>{
   const t=el("div","tile");
@@ -194,6 +207,14 @@ PROJECTS.forEach(p=>{
   const lab=el("div","lab"),nm=el("a","",p.name);nm.href=p.url;nm.tabIndex=-1;nm.setAttribute("aria-hidden","true");
   const sh=el("button","","[share]");sh.type="button";sh.setAttribute("aria-label","Share "+p.name);
   sh.addEventListener("click",()=>share(p.name,p.url));
+  [go,nm].forEach(a=>a.addEventListener("click",e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return;      /* new-tab clicks behave normally */
+    e.preventDefault();
+    if(still){location.href=p.url;return}
+    if(t.classList.contains("run"))return;
+    t.classList.add("run");
+    setTimeout(()=>{location.href=p.url},640);
+  }));
   lab.append(nm,sh);t.append(go,lab);grid.append(t);
 });
 $("count").textContent=PROJECTS.length+" programs";
@@ -205,6 +226,14 @@ function setCrt(c){document.documentElement.dataset.crt=c;$("crt").textContent="
 try{setCrt(localStorage.getItem("root.crt")==="amber"?"amber":"green")}catch(e){setCrt("green")}
 $("crt").addEventListener("click",()=>setCrt(document.documentElement.dataset.crt==="green"?"amber":"green"));
 $("menu-open").addEventListener("click",()=>{const m=$("menu");m.hidden=!m.hidden;$("menu-open").setAttribute("aria-expanded",!m.hidden)});
+/* coming back to this page: clear any finished sweep */
+addEventListener("pageshow",()=>document.querySelectorAll(".tile.run").forEach(x=>x.classList.remove("run")));
+/* refresh: fetch the newest copy of this page past any saved one, then reload */
+$("refresh").addEventListener("click",async()=>{
+  note("Checking for a newer version…");
+  try{await fetch(location.href.split("#")[0],{cache:"reload"})}catch(e){}
+  location.reload();
+});
 $("share-all").addEventListener("click",()=>share("Miro: Launcher",HERE.href));
 
 /* ---------- the name glitches in, one letter at a time, then holds ---------- */
